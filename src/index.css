@@ -1,0 +1,86 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --lurax-accent: #3b82f6;
+    --lurax-accent-soft: rgba(59, 130, 246, 0.14);
+    --lurax-radius: 12px;
+    --lurax-blur: 20px;
+    --lurax-glass-opacity: 0.92;
+    --lurax-font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --lurax-font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --lurax-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --lurax-font-serif: Georgia, Cambria, 'Times New Roman', serif;
+    --lurax-font-active: var(--lurax-font-sans);
+    --lurax-scale: 1;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--lurax-font-active);
+    font-size: calc(16px * var(--lurax-scale));
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--lurax-font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--lurax-font-mono);
+  }
+}
+
+@keyframes lurax-aurora {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.lurax-aurora-bg {
+  background-size: 250% 250%;
+  animation: lurax-aurora 16s ease infinite;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom slim OS scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

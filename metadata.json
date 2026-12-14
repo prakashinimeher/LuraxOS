@@ -1,0 +1,6 @@
+{
+  "name": "LuraxOS",
+  "description": "LuraxOS — A complete browser-based desktop operating system by Yashowant Meher. Your World. Your Workspace. Your OS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

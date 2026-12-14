@@ -1,0 +1,191 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Security Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'theme', 'accentColor', 'wallpaper', 'taskbarAlign', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'displayName', 'email', 'photoURL', 'theme', 'accentColor', 'wallpaper',
+        'taskbarAlign', 'taskbarAutoHide', 'soundEnabled', 'soundVolume',
+        'notificationsEnabled', 'language', 'installedApps', 'createdAt', 'updatedAt'
+      ])
+      && data.uid is string && data.uid == userId && isValidId(data.uid)
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+      && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+      && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+      && data.theme in ['dark', 'light']
+      && data.accentColor is string && data.accentColor.size() == 7 && data.accentColor.matches('^#[0-9a-fA-F]{6}$')
+      && data.wallpaper is string && data.wallpaper.size() <= 500
+      && data.taskbarAlign in ['center', 'left']
+      && (!('taskbarAutoHide' in data) || data.taskbarAutoHide is bool)
+      && (!('soundEnabled' in data) || data.soundEnabled is bool)
+      && (!('soundVolume' in data) || (data.soundVolume is number && data.soundVolume >= 0 && data.soundVolume <= 100))
+      && (!('notificationsEnabled' in data) || data.notificationsEnabled is bool)
+      && (!('language' in data) || (data.language is string && data.language.size() <= 20))
+      && (!('installedApps' in data) || (
+        data.installedApps is list
+        && data.installedApps.size() <= 30
+        && (data.installedApps.size() == 0 || (data.installedApps[0] is string && data.installedApps[0].size() <= 64))
+      ))
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidNote(data, noteId, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'content', 'createdAt', 'updatedAt'])
+      && data.keys().hasOnly(['id', 'ownerId', 'title', 'content', 'folder', 'pinned', 'createdAt', 'updatedAt'])
+      && data.id is string && data.id == noteId && isValidId(data.id)
+      && data.ownerId is string && data.ownerId == userId
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+      && data.content is string && data.content.size() <= 50000
+      && (!('folder' in data) || (data.folder is string && data.folder.size() <= 64))
+      && (!('pinned' in data) || data.pinned is bool)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidBookmark(data, bookmarkId, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'url', 'createdAt'])
+      && data.keys().hasOnly(['id', 'ownerId', 'title', 'url', 'createdAt'])
+      && data.id is string && data.id == bookmarkId && isValidId(data.id)
+      && data.ownerId is string && data.ownerId == userId
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+      && data.url is string && data.url.size() >= 1 && data.url.size() <= 1000
+      && data.createdAt is timestamp;
+    }
+
+    function isValidFileMeta(data, fileId, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'parentId', 'kind', 'size', 'createdAt', 'updatedAt'])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'name', 'parentId', 'kind', 'mimeType', 'size', 'textContent', 'createdAt', 'updatedAt'
+      ])
+      && data.id is string && data.id == fileId && isValidId(data.id)
+      && data.ownerId is string && data.ownerId == userId
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 255
+      && data.parentId is string && data.parentId.size() >= 1 && data.parentId.size() <= 128
+      && data.kind in ['file', 'folder']
+      && (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() <= 120))
+      && data.size is number && data.size >= 0 && data.size <= 1048576
+      && (!('textContent' in data) || (data.textContent is string && data.textContent.size() <= 100000))
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // User profile and synced desktop preferences
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'photoURL', 'theme', 'accentColor', 'wallpaper',
+          'taskbarAlign', 'taskbarAutoHide', 'soundEnabled', 'soundVolume',
+          'notificationsEnabled', 'language', 'installedApps', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isVerified() && isOwner(userId);
+
+      // Private user notes
+      match /notes/{noteId} {
+        allow get: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(noteId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidNote(incoming(), noteId, userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(noteId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidNote(incoming(), noteId, userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'content', 'folder', 'pinned', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(noteId) && isVerified() && isOwner(userId);
+      }
+
+      // Private user bookmarks
+      match /bookmarks/{bookmarkId} {
+        allow get: if isValidId(userId) && isValidId(bookmarkId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(bookmarkId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidBookmark(incoming(), bookmarkId, userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(bookmarkId) && isVerified() && isOwner(userId);
+      }
+
+      // Private user virtual file metadata & small text files
+      match /filesMeta/{fileId} {
+        allow get: if isValidId(userId) && isValidId(fileId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(fileId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidFileMeta(incoming(), fileId, userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(fileId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidFileMeta(incoming(), fileId, userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'parentId', 'mimeType', 'size', 'textContent', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(fileId) && isVerified() && isOwner(userId);
+      }
+    }
+  }
+}
